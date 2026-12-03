@@ -32,16 +32,28 @@ class Store:
 
     @contextmanager
     def edit(self, module):
+        with self.edit_many((module,)):
+            yield
+
+    @contextmanager
+    def edit_many(self, modules):
+        """跨模块写事务：一次交接会同时改交接单、授权联和预测等多张表。
+
+        BEGIN IMMEDIATE 保证并发动作串行化，快照内的全部模块要么一起落库，
+        要么一起回滚，避免甲、乙并发办结时写出两个有效结论。
+        """
+        names = tuple(dict.fromkeys(modules))
         with closing(self.connect()) as db, db:
             db.execute("BEGIN IMMEDIATE")
-            records = self.read(db, module)
-            token = self.active.set((db, module, records))
+            snapshot = {name: self.read(db, name) for name in names}
+            token = self.active.set((db, snapshot))
             try:
                 yield
-                db.execute(
-                    "UPDATE modules SET records=? WHERE name=?",
-                    (json.dumps(records, ensure_ascii=False), module),
-                )
+                for name, records in snapshot.items():
+                    db.execute(
+                        "UPDATE modules SET records=? WHERE name=?",
+                        (json.dumps(records, ensure_ascii=False), name),
+                    )
             finally:
                 self.active.reset(token)
 
@@ -58,8 +70,8 @@ class Store:
     def rows(self, module):
         active = self.active.get()
         if active:
-            db, current, records = active
-            return records if module == current else self.read(db, module)
+            db, snapshot = active
+            return snapshot[module] if module in snapshot else self.read(db, module)
         with closing(self.connect()) as db:
             return self.read(db, module)
 

@@ -6,6 +6,15 @@
         <p class="page-desc">{{ meta.desc }}</p>
       </div>
       <div class="page-actions">
+        <label class="operator-box" for="operator-input">
+          <span>当前办理人</span>
+          <input
+            id="operator-input"
+            v-model="operator"
+            data-testid="operator-input"
+            placeholder="输入办理人身份，如 甲 / 乙"
+          />
+        </label>
         <button class="btn primary" data-testid="open-create" type="button" @click="openCreate">
           登记{{ meta.entity }}
         </button>
@@ -50,6 +59,14 @@
           <td v-for="column in meta.fields" :key="column">{{ row[column] ?? '—' }}</td>
           <td>{{ row.status }}</td>
           <td class="row-actions">
+            <RouterLink
+              v-if="meta.key === 'prediction'"
+              class="link"
+              :data-testid="`detail-${row.id}`"
+              :to="`/prediction-detail/${encodeURIComponent(String(row['案例编号']))}`"
+            >
+              授权联/纠错材料
+            </RouterLink>
             <button
               v-for="action in meta.actions"
               :key="action"
@@ -94,7 +111,8 @@
 </template>
 
 <script setup lang="ts">
-import { computed, onMounted, ref } from 'vue'
+import { computed, onMounted, ref, watch } from 'vue'
+import { useRoute } from 'vue-router'
 
 import {
   createEntry,
@@ -107,20 +125,32 @@ import type { EntryRow } from '@/data/types'
 
 const props = defineProps<{ moduleKey: string }>()
 const meta = moduleMeta(props.moduleKey)
+const route = useRoute()
 const rows = ref<EntryRow[]>([])
 const total = ref(0)
 const errorMessage = ref('')
 const filters = ref<Record<string, string>>({})
 const filterFields = meta.fields.slice(0, 3)
+// 从预测详情返回时可带上 keyword 预填检索条件。
+const keywordFromRoute = typeof route.query.keyword === 'string' ? route.query.keyword : ''
+if (keywordFromRoute && filterFields[0]) {
+  filters.value[filterFields[0]] = keywordFromRoute
+}
 const showCreate = ref(false)
 const creating = ref(false)
 const createValues = ref<Record<string, string>>({})
+// 办结动作随请求带上办理人身份，后端按预测复核授权联核验权限归属。
+const operator = ref(localStorage.getItem('workbench.operator') ?? '')
+const pendingStatus = meta.pendingStatus
+  ?? (meta.statuses.includes('已确认') ? '待确认' : meta.statuses[1] ?? meta.statuses[0])
+const doneStatuses = meta.doneStatuses
+  ?? (meta.statuses.includes('已确认') ? ['已确认'] : [meta.statuses[meta.statuses.length - 1]])
 const stats = computed(() => [
   { label: meta.metrics[0], value: total.value },
-  { label: meta.metrics[1], value: rows.value.filter((row) => row.status === meta.statuses[1]).length },
+  { label: meta.metrics[1], value: rows.value.filter((row) => String(row.status) === pendingStatus).length },
   {
     label: meta.metrics[2],
-    value: rows.value.filter((row) => row.status === (meta.statuses.includes('已确认') ? '已确认' : meta.statuses[meta.statuses.length - 1])).length,
+    value: rows.value.filter((row) => doneStatuses.includes(String(row.status))).length,
   },
 ])
 const statusSummary = computed(() =>
@@ -167,14 +197,23 @@ async function submitCreate() {
 
 async function runAction(action: string, row: EntryRow) {
   errorMessage.value = ''
+  const actor = operator.value.trim()
+  if (!actor) {
+    errorMessage.value = '请先在右上角填写当前办理人身份，再执行办结动作'
+    return
+  }
   try {
-    const result = await applyAction(meta.key, Number(row.id), action)
+    const result = await applyAction(meta.key, Number(row.id), action, actor)
     if (!result.ok) throw new Error(result.message)
     await reload()
   } catch (error) {
     errorMessage.value = error instanceof Error ? error.message : '操作失败'
   }
 }
+
+watch(operator, (value) => {
+  localStorage.setItem('workbench.operator', value.trim())
+})
 
 let requestNumber = 0
 async function reload() {

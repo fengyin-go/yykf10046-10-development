@@ -15,6 +15,8 @@ class BaseModuleService:
     ACTION_RULES: dict[str, str] = {}
     NEGATIVE_ACTIONS: list[str] = []
     ACTION_HOLD = None
+    # 动作会联动写入的模块，全部放进同一个写事务快照一起落库。
+    TRANSACTION_MODULES: tuple[str, ...] = ()
 
     def list_entries(
         self,
@@ -64,11 +66,16 @@ class BaseModuleService:
         rows.append(entry)
         return entry, []
 
-    def run_action(self, entry_id: int, action: str) -> tuple[dict[str, Any] | None, str]:
-        with store.edit(self.MODULE):
-            return self._run_action(entry_id, action)
+    def run_action(
+        self, entry_id: int, action: str, operator: str | None = None
+    ) -> tuple[dict[str, Any] | None, str]:
+        modules = self.TRANSACTION_MODULES or (self.MODULE,)
+        with store.edit_many(modules):
+            return self._run_action(entry_id, action, operator)
 
-    def _run_action(self, entry_id: int, action: str) -> tuple[dict[str, Any] | None, str]:
+    def _run_action(
+        self, entry_id: int, action: str, operator: str | None = None
+    ) -> tuple[dict[str, Any] | None, str]:
         entry = store.find(self.MODULE, entry_id)
         if entry is None:
             return None, f"{self.ENTITY} {entry_id} 不存在或已归档"

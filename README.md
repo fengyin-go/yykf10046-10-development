@@ -11,14 +11,18 @@
 .
 ├── frontend/                 Vue 3 + Vite + TypeScript 前端
 │   ├── src/views/WorkbenchView.vue|tsx  全部模块共享工作台
-│   ├── src/data/modules.ts              18个业务模块配置
+│   ├── src/views/PredictionDetailView.vue 预测详情（授权联/纠错材料/发起复核）
+│   ├── src/data/modules.ts              业务模块配置（含交接、授权联、离线登记）
 │   ├── src/api/              统一请求封装
 │   └── vite.config.ts        dev server 配置（open: false）
 ├── backend/                  FastAPI（Python） 后端
 │   ├── app/routers/resource.py  通用查询/导出/登记/动作接口
+│   ├── app/routers/prediction.py 预测详情授权联与纠错材料专用接口
 │   ├── app/services/<key>.py    每个模块独立领域逻辑
-│   ├── app/services/base.py     共享服务骨架
-│   └── app/store.py          内存数据仓库与示例数据
+│   ├── app/services/authority.py 预测复核授权联的共享权限判定
+│   ├── app/services/base.py     共享服务骨架（跨模块事务声明）
+│   ├── app/store.py          内存数据仓库（sqlite 持久化）与示例数据
+│   └── tests/                交接场景、并发一致性与 HTTP 冒烟测试
 ├── .gitignore
 └── docker-compose.yml
 ```
@@ -70,6 +74,39 @@ npm run dev
 | 对比视图 | `comparison` | 对比视图 | 对比名称、版本A、版本B |
 | 标签建议 | `tag` | 标签建议 | 案例编号、建议标签、关联案例 |
 | 超时提醒 | `overdue` | 超时提醒 | 案例编号、超时时长、提醒次数 |
+| 复核交接 | `handover` | 复核交接单 | 预测编号、原经办人、继任经办人、交接原因 |
+| 预测复核授权联 | `authorization` | 授权联 | 授权联编号、预测编号、继任经办人、授权范围、交接时原决定 |
+| 离线动作登记 | `offline_action` | 离线动作 | 预测编号、登记人员、动作类型、核验结果 |
+
+## 复核交接与授权联
+
+主管安排换岗后，在「复核交接」登记交接单并执行「生效交接」，系统在同一事务内：
+
+1. 关闭该预测此前仍有效的授权联；
+2. 签发一张新的**预测复核授权联**，授权范围只覆盖交接单指向的那一次预测，
+   同案例的其他轮次没有列入交接单，仍归原经办人；
+3. 回写预测记录的当前经办人，并在授权联上快照交接时的原决定。
+
+办理权限统一由 `app/services/authority.py` 按授权联判定：
+
+- 无有效授权联时，仅预测负责人可办结；
+- 有有效授权联时，仅继任经办人可办结，原经办人和其他人只能查询已有决定；
+- 同一预测已有有效复核结论后，任何办结（含迟到的离线回执）一律拦截，
+  案件始终只保留一个有效结论。
+
+「离线动作登记」支持纠错工作台离线先登记、复联后执行「复联核验」，
+核验结果只可能是 **获准确认 / 越权退回 / 已转办**，并把获准确认的办结
+正式落到复核或纠错模块。预测详情页（预测结果列表 → 授权联/纠错材料）
+聚合授权联视图、纠错材料的授权身份追溯，并可直接发起人工复核。
+
+### 后端测试
+
+```bash
+cd backend
+WORKBENCH_DB=/tmp/wb-test.sqlite3 PYTHONPATH=. .venv/bin/python tests/test_handover_scenario.py
+PYTHONPATH=. .venv/bin/python tests/test_concurrency.py   # 真实线程并发办结
+# HTTP 冒烟需先启动服务，再执行 tests/http_smoke.py
+```
 
 ## 约定
 

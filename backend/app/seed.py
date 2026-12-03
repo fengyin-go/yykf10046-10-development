@@ -3,7 +3,7 @@ from __future__ import annotations
 
 from typing import Any
 
-SEED_ROWS: dict[str, list[dict[str, Any]]] = {
+SEED_BASE: dict[str, list[dict[str, Any]]] = {
     "case": [{'id': 1,
   'status': '草稿',
   'pending': True,
@@ -664,4 +664,69 @@ SEED_ROWS: dict[str, list[dict[str, Any]]] = {
   '登记编号': 'OVER-0003',
   '负责人': '超时提醒样例3',
   '附注': '超时提醒样例3'}]
+}
+
+# 物流换岗场景扩展：同案例两轮预测、交接单、授权联与离线动作登记。
+SEED_EXTRA: dict[str, list[dict[str, Any]]] = {
+    "case": [*SEED_BASE["case"], {
+        'id': 4, 'status': '待确认', 'pending': True, 'abnormal': False,
+        '案例描述': '物流类案例：客户反映包裹派送延误并要求复核归因',
+        '收集渠道': '客服工单', '收件日期': '2026-11-28', '紧急程度': '高',
+        '登记编号': 'CASE-LOG-100', '负责人': '甲', '附注': '同一案例存在两轮预测'}],
+    "prediction": [*SEED_BASE["prediction"],
+        {'id': 4, 'status': '待确认', 'pending': True, 'abnormal': True,
+         '案例编号': 'PRED-LOG-R1', '预测类别': '物流', '置信度': '42',
+         '模型版本': 'MODE-0003', '登记编号': 'PRED-LOG-R1', '负责人': '甲',
+         '当前经办人': '乙', '授权联编号': 'AUTH-0001',
+         '附注': '低置信度第一轮，主管已安排换岗给乙'},
+        {'id': 5, 'status': '待确认', 'pending': True, 'abnormal': False,
+         '案例编号': 'PRED-LOG-R2', '预测类别': '物流', '置信度': '88',
+         '模型版本': 'MODE-0003', '登记编号': 'PRED-LOG-R2', '负责人': '甲',
+         '附注': '同案例第二轮，未列入交接单，仍归甲办理'}],
+    "review": [*SEED_BASE["review"],
+        {'id': 4, 'status': '草稿', 'pending': True, 'abnormal': False,
+         '预测编号': 'PRED-LOG-R1', '复核人员': '甲',
+         '复核意见': '甲离线期间签的确认，回执迟到，待权限核验',
+         '最终类别': '', '登记编号': 'REVI-0004', '负责人': '甲',
+         '附注': '预测端已受理，纠错工作台尚未收到结果'}],
+    "feedback": [*SEED_BASE["feedback"],
+        {'id': 4, 'status': '草稿', 'pending': True, 'abnormal': False,
+         '预测编号': 'PRED-LOG-R1', '错误说明': '物流归因待纠错工作台核验',
+         '正确类别': '物流', '纠正日期': '2026-12-01',
+         '登记编号': 'FEED-0004', '负责人': '甲', '附注': '离线登记后复联核验'}],
+    "handover": [
+        {'id': 1, 'status': '草稿', 'pending': True, 'abnormal': False,
+         '交接单编号': 'HAND-0001', '预测编号': 'PRED-LOG-R1',
+         '案例编号': 'CASE-LOG-100', '原经办人': '甲', '继任经办人': '乙',
+         '交接原因': '主管安排换岗，物流类别复核后续办理转给乙',
+         '授权联编号': '', '登记编号': 'HAND-0001', '负责人': '主管',
+         '附注': '只交接第一轮，第二轮 PRED-LOG-R2 保持原经办人甲'}],
+    "authorization": [
+        {'id': 1, 'status': '有效授权', 'pending': True, 'abnormal': False,
+         '授权联编号': 'AUTH-0001', '交接单编号': 'HAND-0000',
+         '预测编号': 'PRED-LOG-R1', '案例编号': 'CASE-LOG-100',
+         '原经办人': '甲', '继任经办人': '乙',
+         '授权范围': '仅限预测 PRED-LOG-R1 的复核与纠错办结',
+         '交接时原决定': '预测状态 待确认；预测类别 物流；置信度 42',
+         '签发日期': '2026-11-30', '登记编号': 'AUTH-0001', '负责人': '乙',
+         '附注': '授权只覆盖交接单指向的那次预测'}],
+    "offline_action": [
+        {'id': 1, 'status': '待核验', 'pending': True, 'abnormal': False,
+         '离线编号': 'OFFL-0001', '预测编号': 'PRED-LOG-R1',
+         '登记人员': '甲', '动作类型': '确认复核', '登记时间': '2026-12-01',
+         '授权联编号': '', '核验结果': '', '核验说明': '',
+         '最终类别': '物流', '登记编号': 'OFFL-0001', '负责人': '甲',
+         '附注': '甲的离线办结回执迟到，复联后按授权联核验'},
+        {'id': 2, 'status': '待核验', 'pending': True, 'abnormal': False,
+         '离线编号': 'OFFL-0002', '预测编号': 'PRED-LOG-R2',
+         '登记人员': '甲', '动作类型': '确认复核', '登记时间': '2026-12-01',
+         '授权联编号': '', '核验结果': '', '核验说明': '',
+         '最终类别': '物流', '登记编号': 'OFFL-0002', '负责人': '甲',
+         '附注': '第二轮未交接，甲仍为负责人'}],
+}
+
+# 未在场景扩展中覆盖的模块沿用基础样例数据。
+SEED_ROWS: dict[str, list[dict[str, Any]]] = {
+    **{name: rows for name, rows in SEED_BASE.items() if name not in SEED_EXTRA},
+    **SEED_EXTRA,
 }

@@ -38,10 +38,11 @@ export async function runAction(
   key: string,
   id: number,
   action: string,
+  operator?: string,
 ): Promise<ActionResult> {
   const response = await request(`/api/${key}/${id}/actions`, {
     method: 'POST',
-    body: JSON.stringify({ action }),
+    body: JSON.stringify({ action, operator: operator || null }),
   })
   return await response.json()
 }
@@ -66,5 +67,31 @@ export async function downloadEntries(
 export async function loadOverview(): Promise<OverviewResult> {
   const response = await request('/api/overview')
   if (!response.ok) throw new Error('运营概览读取失败')
+  return await response.json()
+}
+
+/** 预测详情：授权联视图（原决定、当前经办责任、可办动作、历史授权联）。 */
+export async function loadPredictionAuthorization(predId: string): Promise<Record<string, unknown>> {
+  const response = await request(`/api/prediction/${encodeURIComponent(predId)}/authorization`)
+  if (!response.ok) throw new Error('预测授权联读取失败')
+  return await response.json()
+}
+
+/** 预测详情：纠错材料，每条材料都能追到实际接受的授权身份。 */
+export async function loadCorrectionMaterials(predId: string): Promise<Record<string, unknown>> {
+  const response = await request(`/api/prediction/${encodeURIComponent(predId)}/correction-materials`)
+  if (!response.ok) throw new Error('纠错材料读取失败')
+  return await response.json()
+}
+
+/** 从预测详情直接发起人工复核。 */
+export async function createReviewFromPrediction(
+  predId: string,
+  values: Record<string, string>,
+): Promise<ActionResult> {
+  const response = await request(`/api/prediction/${encodeURIComponent(predId)}/review`, {
+    method: 'POST',
+    body: JSON.stringify({ values }),
+  })
   return await response.json()
 }

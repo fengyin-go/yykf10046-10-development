@@ -22,6 +22,9 @@ from app.services.retrain import RetrainService
 from app.services.comparison import ComparisonService
 from app.services.tag import TagService
 from app.services.overdue import OverdueService
+from app.services.handover import HandoverService
+from app.services.authorization import AuthorizationService
+from app.services.offline_action import OfflineActionService
 
 SERVICES: dict[str, BaseModuleService] = {
     "case": CaseService(),
@@ -44,6 +47,9 @@ SERVICES: dict[str, BaseModuleService] = {
     "comparison": ComparisonService(),
     "tag": TagService(),
     "overdue": OverdueService(),
+    "handover": HandoverService(),
+    "authorization": AuthorizationService(),
+    "offline_action": OfflineActionService(),
 }
 
 
